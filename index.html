@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>YANNICK HUNTER</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, sans-serif; color: #fff; }
+
+    /* Écran d'accueil GIF / JPG au lancement */
+    #splash-screen {
+      position: fixed; inset: 0; z-index: 30;
+      background: #090b0e;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 20px 18px;
+    }
+    #splash-screen.hidden { display: none; }
+    .splash-header {
+      text-align: center;
+      z-index: 2;
+    }
+    .splash-title {
+      font-size: 28px; font-weight: 900; letter-spacing: 1px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+    }
+    .splash-title span { color: #ff6d00; }
+    .splash-subtitle {
+      font-size: 13px; color: #d0d7de; margin-top: 4px;
+    }
+    .splash-gif-box {
+      position: relative;
+      width: 100%; max-width: 440px;
+      flex: 1; max-height: 56vh;
+      margin: 12px 0;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid #30363d;
+      background: #11151a;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #splash-gif {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .splash-actions {
+      width: 100%; max-width: 440px;
+      display: flex; flex-direction: column; gap: 10px;
+      z-index: 2;
+    }
+    .splash-music-btn {
+      width: 100%;
+      height: 48px;
+      background: #1f2937; color: #fff;
+      border: 2px solid #9ca3af; border-radius: 12px;
+      font-size: 15px; font-weight: 900; letter-spacing: 0.6px;
+      cursor: pointer;
+    }
+    .splash-music-btn.playing {
+      background: #065f46; color: #ecfdf5;
+      border-color: #34d399;
+      box-shadow: 0 0 14px rgba(52, 211, 153, 0.45);
+    }
+    .splash-cta {
+      width: 100%;
+      height: 56px;
+      background: #ff6d00; color: #000;
+      border: 2px solid #fff; border-radius: 12px;
+      font-size: 18px; font-weight: 900; letter-spacing: 0.8px;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(255, 109, 0, 0.55);
+    }
+    .splash-cta:active { background: #ff8524; }
+
+    #map-wrapper {
+      position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; overflow: hidden; background: #14181d;
+    }
+    #map {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 180vmax; height: 180vmax;
+      transform-origin: center center;
+      transition: transform 0.25s linear;
+    }
+    .leaflet-control-attribution, .leaflet-control-zoom { display: none !important; }
+
+    /* Flash rouge d'alerte à 50m */
+    @keyframes screenFlash {
+      0%, 100% { box-shadow: inset 0 0 0 0 rgba(255, 23, 68, 0); background: rgba(255, 23, 68, 0); }
+      50% { box-shadow: inset 0 0 45px 14px rgba(255, 23, 68, 0.85); background: rgba(255, 23, 68, 0.16); }
+    }
+    #alert-flash {
+      display: none;
+      position: absolute; inset: 0; z-index: 8;
+      pointer-events: none;
+      animation: screenFlash 0.65s infinite;
+    }
+    #alert-flash.active { display: block; }
+
+    /* HUD Supérieur */
+    #top-hud {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+      background: rgba(15, 17, 20, 0.92);
+      border-bottom: 1px solid #2c3136;
+      padding: 6px 12px;
+    }
+    .metric { text-align: center; }
+    .metric-label { font-size: 9px; font-weight: 700; color: #9aa0a6; letter-spacing: 0.5px; }
+    .metric-value { font-size: 15px; font-weight: 900; }
+    .metric.key-metric .metric-label { font-size: 10px; color: #d0d7de; }
+    .metric.key-metric .metric-value { font-size: 19px; line-height: 1.1; }
+    .title { font-size: 16px; font-weight: 900; letter-spacing: 0.8px; }
+    .title span { color: #ff6d00; }
+    .danger { color: #ff4444 !important; }
+    .gren-txt { color: #ffd600 !important; }
+    .hp-ok { color: #00e676 !important; }
+    .hp-mid { color: #ffd600 !important; }
+    .hp-low { color: #ff1744 !important; }
+
+    /* Barre de contrôle inférieure (spéciale gants, portrait & paysage) */
+    #bottom-bar {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
+      display: flex; flex-direction: column; gap: 6px;
+      background: rgba(15, 17, 20, 0.92);
+      border-top: 1px solid #2c3136;
+      padding: 8px 10px;
+    }
+    #zombie-speed-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      background: #1d2126;
+      border: 1px solid #3f464e;
+      border-radius: 8px;
+      padding: 0 12px;
+      height: 44px;
+    }
+    .speed-readout {
+      font-size: 13px;
+      font-weight: 900;
+      color: #ff9e40;
+      white-space: nowrap;
+      min-width: 108px;
+    }
+    #zombie-speed-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 12px;
+      border-radius: 999px;
+      background: #343a42;
+      outline: none;
+      touch-action: none;
+    }
+    #zombie-speed-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #ff6d00;
+      border: 3px solid #fff;
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
+      cursor: pointer;
+    }
+    #zombie-speed-slider::-moz-range-thumb {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #ff6d00;
+      border: 3px solid #fff;
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
+      cursor: pointer;
+    }
+
+    .action-row {
+      display: flex; flex-wrap: wrap; gap: 6px; width: 100%;
+    }
+    .action-btn {
+      flex: 1; min-width: 58px;
+      background: #23272a; color: #fff; border: 1px solid #4a4f55;
+      border-radius: 8px; height: 44px;
+      font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .action-btn.zoom-btn {
+      flex: 0 0 48px; min-width: 48px;
+      font-size: 22px; font-weight: 900; line-height: 1;
+      background: #2b3036; border-color: #6c757d;
+    }
+    .action-btn.sound-btn {
+      position: relative;
+      flex: 0 0 50px; min-width: 50px;
+      font-size: 18px; line-height: 1;
+      background: #14532d; border: 2px solid #4ade80; color: #ecfdf5;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .action-btn.sound-btn.muted {
+      background: #2b2e33; border: 2px solid #6b7280; color: #9ca3af;
+    }
+    .action-btn.sound-btn.muted::after {
+      content: "";
+      position: absolute;
+      width: 30px;
+      height: 2.5px;
+      background: #d1d5db;
+      transform: rotate(-38deg);
+      border-radius: 2px;
+      pointer-events: none;
+    }
+    .action-btn.grenade-btn {
+      background: #423308; border-color: #ffd600; color: #ffe57f;
+    }
+    .action-btn.grenade-btn.ready {
+      background: #d97706; border: 2px solid #fff; color: #000;
+      box-shadow: 0 0 12px rgba(255, 214, 0, 0.85);
+    }
+    .action-btn.grenade-btn:disabled {
+      background: #1a1c1f; border-color: #2f3338; color: #6c727a; cursor: not-allowed;
+      box-shadow: none;
+    }
+    .action-btn.center-btn {
+      flex: 1.4; min-width: 80px;
+      font-size: 13px; font-weight: 900;
+      background: #374151; border: 2px solid #93c5fd; color: #fff;
+    }
+    .action-btn.center-btn.center-active {
+      background: #0d47a1; border: 2px solid #42a5f5; color: #90caf9;
+    }
+    .action-btn.emergency-btn {
+      background: #4a141c; border-color: #ff1744; color: #ff8a80;
+    }
+    .action-btn.emergency-btn.ready {
+      background: #b71c1c; border: 2px solid #fff; color: #fff;
+      box-shadow: 0 0 12px rgba(255, 23, 68, 0.85);
+    }
+    .action-btn.emergency-btn:disabled {
+      background: #1a1c1f; border-color: #2f3338; color: #6c727a; cursor: not-allowed;
+      box-shadow: none;
+    }
+    .action-btn.alt-map {
+      background: #2c3e50; border-color: #64b5f6; color: #90caf9;
+    }
+    .action-btn:active:not(:disabled) { background: #3a3f44; }
+
+    @media (min-width: 760px) {
+      #bottom-bar {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+      }
+      #zombie-speed-box {
+        flex: 1;
+        height: 46px;
+      }
+      .action-row {
+        width: auto;
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+      }
+      .action-btn {
+        flex: none;
+        min-width: 68px;
+      }
+      .action-btn.zoom-btn {
+        flex: none;
+        min-width: 50px;
+      }
+      .action-btn.sound-btn {
+        flex: none;
+        min-width: 50px;
+      }
+      .action-btn.center-btn {
+        flex: none;
+        min-width: 88px;
+      }
+    }
+
+    /* Overlay Statut / Démarrage haute lisibilité */
+    #overlay {
+      position: absolute; inset: 0; z-index: 20;
+      background: rgba(0, 0, 0, 0.9);
+      display: flex; align-items: center; justify-content: center;
+      padding: 12px;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      background: #14181e; border: 2px solid #e5e7eb; border-radius: 16px;
+      padding: 18px 18px; text-align: center; width: 100%; max-width: 520px;
+      max-height: 92vh; overflow-y: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);
+    }
+    .card.caught { background: rgba(145, 18, 18, 0.96); }
+    .card.victory { background: rgba(16, 115, 44, 0.97); border-color: #69f0ae; }
+    .card h1 { font-size: 24px; font-weight: 900; margin-bottom: 8px; letter-spacing: 0.4px; }
+    .card p { font-size: 14px; color: #f3f4f6; margin-bottom: 14px; line-height: 1.45; }
+
+    #setup-controls-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 16px;
+      text-align: left;
+    }
+    #setup-controls-wrap.hidden { display: none; }
+
+    #zombie-picker-wrap, #area-size-wrap {
+      background: #080a0d;
+      border: 1.5px solid #4b5563;
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .picker-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .picker-title {
+      font-size: 13px; font-weight: 900; color: #ffb74d;
+      letter-spacing: 0.4px;
+    }
+    .picker-value {
+      font-size: 16px; font-weight: 900; color: #ffffff;
+    }
+    .picker-sub {
+      font-size: 12.5px; font-weight: 700; color: #d1d5db;
+      margin-bottom: 8px;
+    }
+    #zombie-count-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 7px;
+    }
+    .z-count-btn {
+      background: #1f242b; color: #f9fafb; border: 1.5px solid #525b68;
+      border-radius: 9px; height: 42px;
+      font-size: 16px; font-weight: 900; cursor: pointer;
+    }
+    .z-count-btn.active {
+      background: #ff6d00; color: #000; border: 2px solid #ffffff;
+      box-shadow: 0 0 10px rgba(255, 109, 0, 0.6);
+    }
+
+    .area-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .area-bound {
+      font-size: 13px;
+      font-weight: 900;
+      color: #e5e7eb;
+      white-space: nowrap;
+    }
+    #game-diameter-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 14px;
+      border-radius: 999px;
+      background: #374151;
+      outline: none;
+      touch-action: none;
+    }
+    #game-diameter-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #ff6d00;
+      border: 3px solid #fff;
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.85);
+      cursor: pointer;
+    }
+    #game-diameter-slider::-moz-range-thumb {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #ff6d00;
+      border: 3px solid #fff;
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.85);
+      cursor: pointer;
+    }
+
+    .card button.main-cta {
+      background: #ff6d00; color: #000; border: 2px solid #fff; border-radius: 12px;
+      padding: 15px 28px; font-size: 18px; font-weight: 900; cursor: pointer;
+      width: 100%; letter-spacing: 0.6px;
+    }
+    .card button.main-cta:disabled {
+      background: #4b5563; color: #e5e7eb; border-color: #6b7280; cursor: not-allowed;
+    }
+
+    /* Icônes personnalisées sur la carte */
+    .moto-icon {
+      width: 0; height: 0;
+      border-left: 11px solid transparent;
+      border-right: 11px solid transparent;
+      border-bottom: 24px solid #29b6f6;
+      filter: drop-shadow(0 0 4px #000);
+    }
+    .zombie-dot {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #ff1744; border: 2px solid #fff;
+      box-shadow: 0 0 8px #ff1744;
+    }
+    .loot-box {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: #ffd600; color: #000; border: 2px solid #fff;
+      font-weight: 900; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 8px #ffd600;
+    }
+    .grenade-box {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: #facc15; color: #000; border: 2px solid #fef08a;
+      font-weight: 900; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.9);
+    }
+    .heart-box {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: #ffffff; color: #ff1744; border: 2px solid #ff1744;
+      font-weight: 900; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Écran d'accueil avant l'ouverture de la carte -->
+  <div id="splash-screen">
+    <div class="splash-header">
+      <div class="splash-title">YANNICK <span>HUNTER</span></div>
+      <div class="splash-subtitle">ENDURO • GPS • SURVIE</div>
+    </div>
+    <div class="splash-gif-box">
+      <img
+        id="splash-gif"
+        src="splash.jpg"
+        alt="Image d'accueil YANNICK HUNTER"
+        onerror="this.style.display='none';"
+      />
+    </div>
+    <div class="splash-actions">
+      <button type="button" class="splash-music-btn" id="btn-play-music">▶ LECTURE MUSIQUE</button>
+      <button type="button" class="splash-cta" id="btn-start-app">COMMENCER</button>
+    </div>
+  </div>
+
+  <!-- Carte avec rotation dynamique sur le cap -->
+  <div id="map-wrapper">
+    <div id="map"></div>
+  </div>
+
+  <!-- Flash écran d'alerte à 50m -->
+  <div id="alert-flash"></div>
+
+  <!-- HUD Haut -->
+  <div id="top-hud">
+    <div class="metric key-metric">
+      <div class="metric-label">VIE</div>
+      <div class="metric-value hp-ok" id="hud-hp">100%</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">ZOMBIES</div>
+      <div class="metric-value" id="hud-zombies">10/10</div>
+    </div>
+    <div class="metric key-metric">
+      <div class="metric-label">CAISSES 💀</div>
+      <div class="metric-value" id="hud-loots">10</div>
+    </div>
+    <div class="metric key-metric">
+      <div class="metric-label">CŒURS ❤️</div>
+      <div class="metric-value" id="hud-hearts">9</div>
+    </div>
+    <div class="metric key-metric">
+      <div class="metric-label">GRENADES</div>
+      <div class="metric-value gren-txt" id="hud-grenades">0</div>
+    </div>
+    <div class="title">YANNICK <span>HUNTER</span></div>
+    <div class="metric key-metric">
+      <div class="metric-label">PROCHE</div>
+      <div class="metric-value" id="hud-nearest">--</div>
+    </div>
+  </div>
+
+  <!-- Barre Basse -->
+  <div id="bottom-bar">
+    <div id="zombie-speed-box">
+      <span class="speed-readout" id="zombie-speed-label">ZOMB : 20 km/h</span>
+      <input
+        id="zombie-speed-slider"
+        type="range"
+        min="5"
+        max="50"
+        step="5"
+        value="20"
+        aria-label="Vitesse des zombies en km/h"
+      />
+    </div>
+    <div class="action-row">
+      <button class="action-btn zoom-btn" id="btn-zoom-in" aria-label="Zoomer">+</button>
+      <button class="action-btn zoom-btn" id="btn-zoom-out" aria-label="Dézoomer">-</button>
+      <button class="action-btn sound-btn muted" id="btn-sound" aria-label="Activer ou couper la musique" aria-pressed="false">🔇</button>
+      <button class="action-btn grenade-btn" id="btn-grenade" disabled>GREN 0</button>
+      <button class="action-btn emergency-btn" id="btn-emergency" disabled>URG 1/1</button>
+      <button class="action-btn center-btn center-active" id="btn-center">CENTRER</button>
+      <button class="action-btn" id="btn-map">SAT</button>
+      <button class="action-btn" id="btn-pause">PAUSE</button>
+      <button class="action-btn" id="btn-reset">RESET</button>
+    </div>
+  </div>
+
+  <!-- Écran central -->
+  <div id="overlay" class="hidden">
+    <div class="card" id="overlay-card">
+      <h1 id="overlay-title">YANNICK HUNTER</h1>
+      <p id="overlay-desc">Ramasse les caisses à &lt;= 30 m : caisses 💀 éliminent 1 zombie, caisses jaunes 💣 stockent des grenades (tue 1 zombie le plus proche à &lt;= 30 m), cœurs ❤️ soignent +25% • Contact = -25% VIE et recul à 200 m • URGENCE (1x) à &lt;= 50 m pour repousser à 200 m.</p>
+
+      <div id="setup-controls-wrap">
+        <div id="zombie-picker-wrap">
+          <div class="picker-header">
+            <span class="picker-title">NOMBRE DE ZOMBIES</span>
+            <span class="picker-value" id="zombie-picker-value">10 zombies</span>
+          </div>
+          <div class="picker-sub">Choix de 0 à 20 (par pas de 2) :</div>
+          <div id="zombie-count-grid"></div>
+        </div>
+
+        <div id="area-size-wrap">
+          <div class="picker-header">
+            <span class="picker-title">PÉRIMÈTRE DE LA PARTIE</span>
+            <span class="picker-value" id="game-diameter-value">Ø 1000 m (rayon 500 m)</span>
+          </div>
+          <div class="picker-sub">Glisse le curseur de 500 m à 5 km (pas de 500 m) :</div>
+          <div class="area-slider-row">
+            <span class="area-bound">500 m</span>
+            <input
+              id="game-diameter-slider"
+              type="range"
+              min="500"
+              max="5000"
+              step="500"
+              value="1000"
+              aria-label="Dimension de la partie en mètres (diamètre)"
+            />
+            <span class="area-bound">5 km</span>
+          </div>
+        </div>
+      </div>
+
+      <button class="main-cta" id="overlay-btn">DÉMARRER</button>
+    </div>
+  </div>
+
+  <audio id="splash-music" src="intro.mp3" loop preload="auto"></audio>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // --- CONFIGURATION ---
+    const MIN_ZOMBIES = 0;
+    const MAX_ZOMBIES = 20;
+    const STEP_ZOMBIES = 2;
+    const DEFAULT_ZOMBIES = 10;
+
+    const MIN_DIAMETER_M = 500;
+    const MAX_DIAMETER_M = 5000;
+    const STEP_DIAMETER_M = 500;
+    const DEFAULT_DIAMETER_M = 1000;
+
+    const CRATE_MIN_RADIUS_M = 120;
+    const HEART_HEAL_AMOUNT = 25;
+
+    const MIN_ZOOM = 13;
+    const MAX_ZOOM = 18;
+
+    const MAX_EMERGENCY_USES = 1;
+    const EMERGENCY_TRIGGER_RADIUS_M = 50;
+    const EMERGENCY_KNOCKBACK_M = 200;
+
+    const GRENADE_KILL_RADIUS_M = 30;
+
+    const INITIAL_HP = 100;
+    const HIT_DAMAGE = 25;
+    const HIT_RADIUS_M = 12;
+    const KNOCKBACK_DISTANCE_M = 200;
+    const PICKUP_RADIUS_M = 30;
+    const ALERT_RADIUS_M = 50;
+    const MIN_ZOMBIE_SPEED_KMH = 5;
+    const MAX_ZOMBIE_SPEED_KMH = 50;
+
+    let selectedZombieCount = DEFAULT_ZOMBIES;
+    let selectedDiameterM = DEFAULT_DIAMETER_M;
+    let sessionZombieTotal = DEFAULT_ZOMBIES;
+    let sessionMaxRadiusM = DEFAULT_DIAMETER_M / 2;
+    let emergencyUsesLeft = MAX_EMERGENCY_USES;
+    let grenadesCount = 0;
+    let zombieSpeedKmh = 20;
+    let gameState = 'IDLE'; // IDLE, SETUP, RUNNING, PAUSED, CAUGHT, VICTORY
+    let isStartingSession = false;
+    let followPlayer = true; // true = recentre automatiquement sur le joueur
+    let useTopoMap = false; // false = Satellite Esri, true = OpenTopoMap
+    let playerHp = INITIAL_HP;
+    let playerPos = null;
+    let offroadTrailPoints = [];
+    let fetchingTrails = false;
+    let gpsStarted = false;
+    let playerHeading = 0;
+    let zombies = [];
+    let loots = [];
+    let grenadeCrates = [];
+    let hearts = [];
+    let lastBeep = 0;
+    let audioCtx = null;
+
+    // --- MUSIQUE EN BOUCLE CONTRÔLÉE PAR LE JOUEUR ---
+    const splashMusic = document.getElementById('splash-music');
+    const playMusicBtn = document.getElementById('btn-play-music');
+    const soundBtn = document.getElementById('btn-sound');
+
+    if (splashMusic) {
+      splashMusic.loop = true;
+    }
+
+    function syncAudioControlsUI() {
+      const isPlaying = Boolean(splashMusic && !splashMusic.paused);
+      if (playMusicBtn) {
+        playMusicBtn.classList.toggle('playing', isPlaying);
+        playMusicBtn.textContent = isPlaying ? '❚❚ PAUSE MUSIQUE' : '▶ LECTURE MUSIQUE';
+      }
+      if (soundBtn) {
+        soundBtn.classList.toggle('muted', !isPlaying);
+        soundBtn.textContent = isPlaying ? '🔊' : '🔇';
+        soundBtn.setAttribute('aria-pressed', String(isPlaying));
+        soundBtn.setAttribute('aria-label', isPlaying ? 'Couper la musique' : 'Rallumer la musique');
+      }
+    }
+
+    function startLoopMusic() {
+      if (!splashMusic) return;
+      splashMusic.loop = true;
+      splashMusic.volume = 0.7;
+      splashMusic.play().then(() => {
+        syncAudioControlsUI();
+      }).catch(() => {
+        syncAudioControlsUI();
+      });
+    }
+
+    function toggleLoopMusic() {
+      if (!splashMusic) return;
+      if (splashMusic.paused) {
+        startLoopMusic();
+      } else {
+        splashMusic.pause();
+        syncAudioControlsUI();
+      }
+    }
+
+    playMusicBtn.addEventListener('click', toggleLoopMusic);
+    soundBtn.addEventListener('click', toggleLoopMusic);
+    splashMusic.addEventListener('play', syncAudioControlsUI);
+    splashMusic.addEventListener('pause', syncAudioControlsUI);
+
+    // --- INITIALISATION CARTE & FONDS DE CARTE ---
+    const map = L.map('map', {
+      zoomControl: false,
+      attributionControl: false,
+      dragging: true,
+      touchZoom: true,
+      scrollWheelZoom: true,
+      minZoom: MIN_ZOOM,
+      maxZoom: MAX_ZOOM
+    }).setView([48.8566, 2.3522], 16);
+
+    const esriSatLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, keepBuffer: 8, updateWhenIdle: false }
+    );
+
+    const topoLayer = L.tileLayer(
+      'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+      { maxZoom: 17, keepBuffer: 8, updateWhenIdle: false }
+    );
+
+    esriSatLayer.addTo(map);
+    setTimeout(() => map.invalidateSize(), 100);
+
+    function adjustZoom(delta) {
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, map.getZoom() + delta));
+      if (playerPos && followPlayer) {
+        map.setView([playerPos.lat, playerPos.lng], nextZoom, { animate: false });
+      } else {
+        map.setZoom(nextZoom, { animate: false });
+      }
+      map.invalidateSize();
+    }
+
+    function hasZombieInEmergencyRange() {
+      if (gameState !== 'RUNNING' || !playerPos || zombies.length === 0) {
+        return false;
+      }
+      return zombies.some(z => distanceMeters(playerPos, z.pos) <= EMERGENCY_TRIGGER_RADIUS_M);
+    }
+
+    function findClosestZombieWithinRadius(maxRadiusM) {
+      if (!playerPos || zombies.length === 0) return -1;
+      let bestIdx = -1;
+      let bestDist = Infinity;
+      for (let i = 0; i < zombies.length; i++) {
+        const d = distanceMeters(playerPos, zombies[i].pos);
+        if (d <= maxRadiusM && d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    function updateEmergencyButton() {
+      const btn = document.getElementById('btn-emergency');
+      const canUse = emergencyUsesLeft > 0 && hasZombieInEmergencyRange();
+      btn.textContent = `URG ${emergencyUsesLeft}/${MAX_EMERGENCY_USES}`;
+      btn.disabled = !canUse;
+      btn.classList.toggle('ready', canUse);
+    }
+
+    function updateGrenadeButton() {
+      const btn = document.getElementById('btn-grenade');
+      const hasTargetIn30m = gameState === 'RUNNING' && findClosestZombieWithinRadius(GRENADE_KILL_RADIUS_M) !== -1;
+      const canUse = grenadesCount > 0 && hasTargetIn30m;
+      btn.textContent = `GREN ${grenadesCount}`;
+      btn.disabled = !canUse;
+      btn.classList.toggle('ready', canUse);
+    }
+
+    function updateCenterButtonState() {
+      const btn = document.getElementById('btn-center');
+      btn.classList.toggle('center-active', followPlayer);
+    }
+
+    map.on('dragstart', () => {
+      if (followPlayer) {
+        followPlayer = false;
+        updateCenterButtonState();
+      }
+    });
+
+    function centerOnPlayer(smooth = false) {
+      if (!playerPos) return;
+      followPlayer = true;
+      updateCenterButtonState();
+      map.setView([playerPos.lat, playerPos.lng], map.getZoom(), { animate: smooth });
+    }
+
+    function applyMapStyle() {
+      const btn = document.getElementById('btn-map');
+      if (useTopoMap) {
+        if (map.hasLayer(esriSatLayer)) map.removeLayer(esriSatLayer);
+        if (!map.hasLayer(topoLayer)) topoLayer.addTo(map);
+        btn.textContent = 'TOPO';
+        btn.classList.add('alt-map');
+      } else {
+        if (map.hasLayer(topoLayer)) map.removeLayer(topoLayer);
+        if (!map.hasLayer(esriSatLayer)) esriSatLayer.addTo(map);
+        btn.textContent = 'SAT';
+        btn.classList.remove('alt-map');
+      }
+      map.invalidateSize();
+    }
+
+    function applyMapRotation() {
+      const mapEl = document.getElementById('map');
+      const angle = -playerHeading;
+      const scale = 1.0;
+      mapEl.style.transform = `translate(-50%, -50%) scale(${scale}) rotate(${angle}deg)`;
+
+      const counterAngle = -angle;
+      document.querySelectorAll('.loot-box, .grenade-box, .heart-box').forEach(el => {
+        el.style.transform = `rotate(${counterAngle}deg)`;
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      map.invalidateSize();
+      if (playerPos && followPlayer) {
+        map.setView([playerPos.lat, playerPos.lng], map.getZoom(), { animate: false });
+      }
+      applyMapRotation();
+    });
+
+    const motoMarker = L.marker([0, 0], {
+      icon: L.divIcon({ className: '', html: '<div class="moto-icon" id="moto-arrow"></div>', iconSize: [22, 24], iconAnchor: [11, 12] })
+    });
+
+    const alertCircle = L.circle([0, 0], {
+      radius: ALERT_RADIUS_M,
+      color: '#ff2a2a',
+      weight: 2.5,
+      dashArray: '6, 6',
+      fillColor: '#ff2a2a',
+      fillOpacity: 0.14
+    });
+
+    // --- AUDIO ---
+    function beep(freq = 880, duration = 0.14) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function setAlertFlash(active) {
+      document.getElementById('alert-flash').classList.toggle('active', active);
+    }
+
+    // --- CALCULS GÉOGRAPHIQUES ---
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const toDeg = r => r * 180 / Math.PI;
+
+    function distanceMeters(a, b) {
+      const dLat = toRad(b.lat - a.lat);
+      const dLon = toRad(b.lng - a.lng);
+      const lat1 = toRad(a.lat);
+      const lat2 = toRad(b.lat);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+
+    function destinationPoint(start, distM, bearingRad) {
+      const lat1 = toRad(start.lat);
+      const lon1 = toRad(start.lng);
+      const ad = distM / R;
+      const lat2 = Math.asin(Math.sin(lat1) * Math.cos(ad) + Math.cos(lat1) * Math.sin(ad) * Math.cos(bearingRad));
+      const lon2 = lon1 + Math.atan2(Math.sin(bearingRad) * Math.sin(ad) * Math.cos(lat1), Math.cos(ad) - Math.sin(lat1) * Math.sin(lat2));
+      return { lat: toDeg(lat2), lng: toDeg(lon2) };
+    }
+
+    function bearingToTarget(from, to) {
+      const y = Math.sin(toRad(to.lng - from.lng)) * Math.cos(toRad(to.lat));
+      const x = Math.cos(toRad(from.lat)) * Math.sin(toRad(to.lat)) -
+                Math.sin(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.cos(toRad(to.lng - from.lng));
+      return Math.atan2(y, x);
+    }
+
+    function randomPointInRing(center, minM, maxM) {
+      const safeMin = Math.min(minM, maxM);
+      const safeMax = Math.max(minM, maxM);
+      const dist = safeMin + Math.random() * (safeMax - safeMin);
+      const angle = Math.random() * 2 * Math.PI;
+      return destinationPoint(center, dist, angle);
+    }
+
+    function moveTowards(from, to, speedKmh, dtSec) {
+      const step = (speedKmh / 3.6) * dtSec;
+      const total = distanceMeters(from, to);
+      if (step >= total) return { ...to };
+      return destinationPoint(from, step, bearingToTarget(from, to));
+    }
+
+    // --- ACTION URGENCE (1X / PARTIE, DISPONIBLE SI ZOMBIE <= 50M) ---
+    function triggerEmergency() {
+      if (gameState !== 'RUNNING' || !playerPos || emergencyUsesLeft <= 0 || !hasZombieInEmergencyRange()) return;
+
+      emergencyUsesLeft -= 1;
+
+      beep(1100, 0.16);
+      setTimeout(() => beep(1400, 0.18), 110);
+
+      for (let i = 0; i < zombies.length; i++) {
+        const z = zombies[i];
+        const dist = distanceMeters(playerPos, z.pos);
+        if (dist <= EMERGENCY_TRIGGER_RADIUS_M) {
+          const awayBearing = dist > 0.01
+            ? bearingToTarget(playerPos, z.pos)
+            : (i * (2 * Math.PI / Math.max(1, zombies.length)));
+          z.pos = destinationPoint(playerPos, EMERGENCY_KNOCKBACK_M, awayBearing);
+          z.marker.setLatLng([z.pos.lat, z.pos.lng]);
+        }
+      }
+
+      updateHud();
+    }
+
+    // --- ACTION GRENADE (TUE UNIQUEMENT LE ZOMBIE LE PLUS PROCHE <= 30M) ---
+    function triggerGrenade() {
+      if (gameState !== 'RUNNING' || !playerPos || grenadesCount <= 0) return;
+
+      const targetIdx = findClosestZombieWithinRadius(GRENADE_KILL_RADIUS_M);
+      if (targetIdx === -1) return;
+
+      grenadesCount -= 1;
+      map.removeLayer(zombies[targetIdx].marker);
+      zombies.splice(targetIdx, 1);
+
+      beep(520, 0.12);
+      setTimeout(() => beep(220, 0.28), 90);
+
+      updateHud();
+
+      if (sessionZombieTotal > 0 && zombies.length === 0) {
+        gameState = 'VICTORY';
+        beep(1500, 0.5);
+        showOverlay('GAGNÉ', `Tous les ${sessionZombieTotal} zombies ont été éliminés !`, 'REJOUER', 'victory', true, false);
+      }
+    }
+
+    // --- CHEMINS PRATICABLES HORS ROUTE (OPENSTREETMAP / OVERPASS) ---
+    async function loadOffroadTrails(center, radiusM = sessionMaxRadiusM) {
+      if (fetchingTrails) return;
+      fetchingTrails = true;
+      const aroundRadius = Math.min(2800, Math.max(600, Math.round(radiusM + 100)));
+      const query = `
+        [out:json][timeout:12];
+        (
+          way["highway"~"track|path|bridleway|cycleway|footway|unclassified"]["access"!~"private|no"](around:${aroundRadius},${center.lat},${center.lng});
+        );
+        out geom;
+      `;
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(query)
+        });
+        if (!res.ok) throw new Error('Overpass HTTP error');
+        const data = await res.json();
+        const pts = [];
+        (data.elements || []).forEach(el => {
+          if (!Array.isArray(el.geometry)) return;
+          for (let i = 0; i < el.geometry.length; i++) {
+            const p = { lat: el.geometry[i].lat, lng: el.geometry[i].lon };
+            pts.push(p);
+            if (i < el.geometry.length - 1) {
+              const next = { lat: el.geometry[i + 1].lat, lng: el.geometry[i + 1].lon };
+              pts.push({ lat: (p.lat + next.lat) / 2, lng: (p.lng + next.lng) / 2 });
+            }
+          }
+        });
+        if (pts.length > 0) {
+          offroadTrailPoints = pts;
+        }
+      } catch (e) {
+      } finally {
+        fetchingTrails = false;
+      }
+    }
+
+    function pickCratePositionOnOffroadTrail(center, maxRadiusM = sessionMaxRadiusM) {
+      const minR = Math.min(CRATE_MIN_RADIUS_M, Math.max(40, Math.round(maxRadiusM * 0.2)));
+      const candidates = offroadTrailPoints.filter(pt => {
+        const d = distanceMeters(center, pt);
+        return d >= minR && d <= maxRadiusM;
+      });
+      if (candidates.length > 0) {
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        return { lat: chosen.lat, lng: chosen.lng };
+      }
+      const fallback = offroadTrailPoints.filter(pt => distanceMeters(center, pt) <= maxRadiusM);
+      if (fallback.length > 0) {
+        const chosen = fallback[Math.floor(Math.random() * fallback.length)];
+        return { lat: chosen.lat, lng: chosen.lng };
+      }
+      return randomPointInRing(center, minR, maxRadiusM);
+    }
+
+    // --- SÉLECTEUR NOMBRE DE ZOMBIES (0 À 20, PAR 2) ---
+    const zombieGridEl = document.getElementById('zombie-count-grid');
+    const zombiePickerValueEl = document.getElementById('zombie-picker-value');
+
+    function formatZombieCountLabel(count) {
+      return count <= 1 ? `${count} zombie` : `${count} zombies`;
+    }
+
+    function setZombieCount(count) {
+      const clamped = Math.max(MIN_ZOMBIES, Math.min(MAX_ZOMBIES, Number(count)));
+      const snapped = Math.round(clamped / STEP_ZOMBIES) * STEP_ZOMBIES;
+      selectedZombieCount = snapped;
+      renderZombiePicker();
+    }
+
+    function renderZombiePicker() {
+      zombiePickerValueEl.textContent = formatZombieCountLabel(selectedZombieCount);
+      zombieGridEl.querySelectorAll('.z-count-btn').forEach(btn => {
+        const val = Number(btn.dataset.count);
+        btn.classList.toggle('active', val === selectedZombieCount);
+      });
+    }
+
+    for (let c = MIN_ZOMBIES; c <= MAX_ZOMBIES; c += STEP_ZOMBIES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'z-count-btn' + (c === selectedZombieCount ? ' active' : '');
+      btn.dataset.count = String(c);
+      btn.textContent = String(c);
+      btn.addEventListener('click', () => setZombieCount(c));
+      zombieGridEl.appendChild(btn);
+    }
+
+    // --- MOLETTE DIMENSION DE LA PARTIE (500 M À 5000 M / 5 KM, PAS DE 500 M) ---
+    const diameterSliderEl = document.getElementById('game-diameter-slider');
+    const diameterValueEl = document.getElementById('game-diameter-value');
+
+    function formatShortDist(meters) {
+      if (meters >= 1000) {
+        const km = meters / 1000;
+        const kmText = Number.isInteger(km) ? String(km) : km.toFixed(1).replace('.', ',');
+        return `${kmText} km`;
+      }
+      return `${meters} m`;
+    }
+
+    function formatDiameterLabel(meters) {
+      return `Ø ${formatShortDist(meters)} (rayon ${formatShortDist(meters / 2)})`;
+    }
+
+    function setGameDiameter(value) {
+      const clamped = Math.max(MIN_DIAMETER_M, Math.min(MAX_DIAMETER_M, Number(value)));
+      const snapped = Math.round(clamped / STEP_DIAMETER_M) * STEP_DIAMETER_M;
+      selectedDiameterM = snapped;
+      diameterSliderEl.value = String(snapped);
+      diameterValueEl.textContent = formatDiameterLabel(snapped);
+    }
+
+    diameterSliderEl.addEventListener('input', (e) => {
+      setGameDiameter(e.target.value);
+    });
+
+    // --- CURSEUR TACTILE VITESSE ZOMBIES (5 À 50 KM/H) ---
+    const speedSliderEl = document.getElementById('zombie-speed-slider');
+    const speedLabelEl = document.getElementById('zombie-speed-label');
+
+    function setZombieSpeed(value) {
+      const parsed = Math.max(MIN_ZOMBIE_SPEED_KMH, Math.min(MAX_ZOMBIE_SPEED_KMH, Number(value)));
+      zombieSpeedKmh = parsed;
+      speedSliderEl.value = String(parsed);
+      speedLabelEl.textContent = `ZOMB : ${parsed} km/h`;
+    }
+
+    speedSliderEl.addEventListener('input', (e) => {
+      setZombieSpeed(e.target.value);
+    });
+
+    // --- GESTION DU JEU ---
+    function clearEntities() {
+      zombies.forEach(z => map.removeLayer(z.marker));
+      loots.forEach(l => map.removeLayer(l.marker));
+      grenadeCrates.forEach(g => map.removeLayer(g.marker));
+      hearts.forEach(h => map.removeLayer(h.marker));
+      zombies = [];
+      loots = [];
+      grenadeCrates = [];
+      hearts = [];
+    }
+
+    function spawnLoot(center, maxRadiusM) {
+      const pos = pickCratePositionOnOffroadTrail(center, maxRadiusM);
+      const marker = L.marker([pos.lat, pos.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="loot-box">💀</div>', iconSize: [26, 26], iconAnchor: [13, 13] })
+      }).addTo(map);
+      loots.push({ pos, marker });
+      applyMapRotation();
+    }
+
+    function spawnGrenadeCrate(center, maxRadiusM) {
+      const pos = pickCratePositionOnOffroadTrail(center, maxRadiusM);
+      const marker = L.marker([pos.lat, pos.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="grenade-box">💣</div>', iconSize: [26, 26], iconAnchor: [13, 13] })
+      }).addTo(map);
+      grenadeCrates.push({ pos, marker });
+      applyMapRotation();
+    }
+
+    function spawnHeart(center, maxRadiusM) {
+      const pos = pickCratePositionOnOffroadTrail(center, maxRadiusM);
+      const marker = L.marker([pos.lat, pos.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="heart-box">❤️</div>', iconSize: [26, 26], iconAnchor: [13, 13] })
+      }).addTo(map);
+      hearts.push({ pos, marker });
+      applyMapRotation();
+    }
+
+    async function startNewSession() {
+      if (!playerPos || isStartingSession) return;
+      isStartingSession = true;
+      const startBtn = document.getElementById('overlay-btn');
+      if (startBtn) startBtn.disabled = true;
+
+      try {
+        clearEntities();
+        setAlertFlash(false);
+        playerHp = INITIAL_HP;
+        grenadesCount = 0;
+        const clampedZombies = Math.max(MIN_ZOMBIES, Math.min(MAX_ZOMBIES, Number(selectedZombieCount)));
+        sessionZombieTotal = Math.round(clampedZombies / STEP_ZOMBIES) * STEP_ZOMBIES;
+        sessionMaxRadiusM = selectedDiameterM / 2;
+        emergencyUsesLeft = MAX_EMERGENCY_USES;
+        updateEmergencyButton();
+        updateGrenadeButton();
+
+        followPlayer = true;
+        updateCenterButtonState();
+
+        await loadOffroadTrails(playerPos, sessionMaxRadiusM);
+
+        const zombieMinR = Math.min(120, Math.max(40, Math.round(sessionMaxRadiusM * 0.2)));
+        for (let i = 0; i < sessionZombieTotal; i++) {
+          const pos = randomPointInRing(playerPos, zombieMinR, sessionMaxRadiusM);
+          const marker = L.marker([pos.lat, pos.lng], {
+            icon: L.divIcon({ className: '', html: '<div class="zombie-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] })
+          }).addTo(map);
+          zombies.push({ pos, marker });
+        }
+
+        for (let i = 0; i < sessionZombieTotal; i++) {
+          spawnLoot(playerPos, sessionMaxRadiusM);
+        }
+
+        const grenadeCrateCount = Math.max(1, sessionZombieTotal);
+        for (let i = 0; i < grenadeCrateCount; i++) {
+          spawnGrenadeCrate(playerPos, sessionMaxRadiusM);
+        }
+
+        const heartCount = Math.max(0, sessionZombieTotal - 1);
+        for (let i = 0; i < heartCount; i++) {
+          spawnHeart(playerPos, sessionMaxRadiusM);
+        }
+
+        map.setView([playerPos.lat, playerPos.lng], map.getZoom(), { animate: false });
+        map.invalidateSize();
+
+        gameState = 'RUNNING';
+        document.getElementById('btn-pause').textContent = 'PAUSE';
+        document.getElementById('overlay').classList.add('hidden');
+        updateHud();
+      } finally {
+        isStartingSession = false;
+        if (startBtn) startBtn.disabled = false;
+      }
+    }
+
+    function showOverlay(title, desc, btnText, cardClass = '', showPicker = false, btnDisabled = false) {
+      setAlertFlash(false);
+      updateEmergencyButton();
+      updateGrenadeButton();
+      const ov = document.getElementById('overlay');
+      const card = document.getElementById('overlay-card');
+      card.className = 'card ' + cardClass;
+      document.getElementById('overlay-title').textContent = title;
+      document.getElementById('overlay-desc').textContent = desc;
+      const btn = document.getElementById('overlay-btn');
+      btn.textContent = btnText;
+      btn.disabled = btnDisabled;
+      document.getElementById('setup-controls-wrap').classList.toggle('hidden', !showPicker);
+      if (showPicker) {
+        renderZombiePicker();
+        setGameDiameter(selectedDiameterM);
+      }
+      ov.classList.remove('hidden');
+    }
+
+    function openSetupOverlay() {
+      gameState = 'SETUP';
+      if (!playerPos) {
+        showOverlay(
+          'PRÉPARE TA PARTIE',
+          'Choisis le nombre de zombies (0 à 20, par 2) et le périmètre (500 m à 5 km). Recherche du signal GPS en cours...',
+          'GPS EN COURS...',
+          '',
+          true,
+          true
+        );
+      } else {
+        showOverlay(
+          'PRÉPARE TA PARTIE',
+          'Choisis le nombre de zombies (0 à 20, par 2) et le périmètre (500 m à 5 km), puis appuie sur DÉMARRER.',
+          'DÉMARRER',
+          '',
+          true,
+          false
+        );
+      }
+    }
+
+    function updateHud() {
+      const hpEl = document.getElementById('hud-hp');
+      hpEl.textContent = `${playerHp}%`;
+      hpEl.classList.remove('hp-ok', 'hp-mid', 'hp-low');
+      if (playerHp > 50) hpEl.classList.add('hp-ok');
+      else if (playerHp > 25) hpEl.classList.add('hp-mid');
+      else hpEl.classList.add('hp-low');
+
+      const visibleZombies = Math.min(zombies.length, sessionZombieTotal);
+      document.getElementById('hud-zombies').textContent = `${visibleZombies}/${sessionZombieTotal}`;
+      document.getElementById('hud-loots').textContent = `${loots.length}`;
+      document.getElementById('hud-hearts').textContent = `${hearts.length}`;
+      document.getElementById('hud-grenades').textContent = `${grenadesCount}`;
+
+      if (!playerPos || zombies.length === 0) {
+        document.getElementById('hud-nearest').textContent = '--';
+        document.getElementById('hud-nearest').className = 'metric-value';
+        setAlertFlash(false);
+        updateEmergencyButton();
+        updateGrenadeButton();
+        return;
+      }
+      const nearest = Math.round(Math.min(...zombies.map(z => distanceMeters(playerPos, z.pos))));
+      const nearestEl = document.getElementById('hud-nearest');
+      nearestEl.textContent = `${nearest} m`;
+      nearestEl.className = 'metric-value' + (nearest <= ALERT_RADIUS_M ? ' danger' : '');
+      updateEmergencyButton();
+      updateGrenadeButton();
+    }
+
+    // Boucle de jeu (2 fois par seconde)
+    setInterval(() => {
+      if (gameState !== 'RUNNING' || !playerPos) return;
+
+      const now = Date.now();
+
+      let tookHitThisTick = false;
+      for (let i = 0; i < zombies.length; i++) {
+        const z = zombies[i];
+        z.pos = moveTowards(z.pos, playerPos, zombieSpeedKmh, 0.5);
+        if (distanceMeters(playerPos, z.pos) <= HIT_RADIUS_M) {
+          playerHp = Math.max(0, playerHp - HIT_DAMAGE);
+          tookHitThisTick = true;
+          const awayBearing = bearingToTarget(playerPos, z.pos);
+          z.pos = destinationPoint(playerPos, KNOCKBACK_DISTANCE_M, awayBearing);
+        }
+        z.marker.setLatLng([z.pos.lat, z.pos.lng]);
+      }
+
+      if (tookHitThisTick && playerHp > 0) {
+        beep(300, 0.35);
+      }
+
+      for (let i = loots.length - 1; i >= 0; i--) {
+        if (distanceMeters(playerPos, loots[i].pos) <= PICKUP_RADIUS_M) {
+          beep(1200, 0.25);
+          map.removeLayer(loots[i].marker);
+          loots.splice(i, 1);
+
+          if (zombies.length > 0) {
+            let closestIdx = 0;
+            let minDist = Infinity;
+            zombies.forEach((z, idx) => {
+              const d = distanceMeters(playerPos, z.pos);
+              if (d < minDist) { minDist = d; closestIdx = idx; }
+            });
+            map.removeLayer(zombies[closestIdx].marker);
+            zombies.splice(closestIdx, 1);
+          }
+        }
+      }
+
+      for (let i = grenadeCrates.length - 1; i >= 0; i--) {
+        if (distanceMeters(playerPos, grenadeCrates[i].pos) <= PICKUP_RADIUS_M) {
+          beep(980, 0.16);
+          map.removeLayer(grenadeCrates[i].marker);
+          grenadeCrates.splice(i, 1);
+          grenadesCount += 1;
+        }
+      }
+
+      for (let i = hearts.length - 1; i >= 0; i--) {
+        if (distanceMeters(playerPos, hearts[i].pos) <= PICKUP_RADIUS_M) {
+          beep(1450, 0.25);
+          map.removeLayer(hearts[i].marker);
+          hearts.splice(i, 1);
+
+          playerHp = Math.min(INITIAL_HP, playerHp + HEART_HEAL_AMOUNT);
+        }
+      }
+
+      updateHud();
+
+      if (playerHp <= 0) {
+        gameState = 'CAUGHT';
+        beep(180, 0.8);
+        showOverlay('PLUS DE VIE (0%) !', 'Les zombies ont eu raison de ta jauge de vie.', 'REJOUER', 'caught', true, false);
+        return;
+      }
+
+      if (sessionZombieTotal > 0 && zombies.length === 0) {
+        gameState = 'VICTORY';
+        beep(1500, 0.5);
+        showOverlay('GAGNÉ', `Tous les ${sessionZombieTotal} zombies ont été éliminés !`, 'REJOUER', 'victory', true, false);
+        return;
+      }
+
+      if (zombies.length > 0) {
+        const minZombieDist = Math.min(...zombies.map(z => distanceMeters(playerPos, z.pos)));
+        if (minZombieDist <= ALERT_RADIUS_M) {
+          setAlertFlash(true);
+          if (now - lastBeep > 750) {
+            beep(960, 0.14);
+            lastBeep = now;
+          }
+        } else {
+          setAlertFlash(false);
+        }
+      } else {
+        setAlertFlash(false);
+      }
+    }, 500);
+
+    // --- GPS & BOUTONS ---
+    function initGps() {
+      if (gpsStarted) return;
+      if (!navigator.geolocation) {
+        alert('GPS non supporté par ce navigateur.');
+        return;
+      }
+      gpsStarted = true;
+      navigator.geolocation.watchPosition(
+        pos => {
+          const isFirstFix = !playerPos;
+          playerPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+
+          if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) {
+            playerHeading = pos.coords.heading;
+            const arrow = document.getElementById('moto-arrow');
+            if (arrow) arrow.style.transform = `rotate(${playerHeading}deg)`;
+            applyMapRotation();
+          }
+
+          motoMarker.setLatLng([playerPos.lat, playerPos.lng]);
+          alertCircle.setLatLng([playerPos.lat, playerPos.lng]);
+
+          if (followPlayer) {
+            map.setView([playerPos.lat, playerPos.lng], map.getZoom(), { animate: true });
+          }
+
+          if (isFirstFix) {
+            motoMarker.addTo(map);
+            alertCircle.addTo(map);
+            if (gameState === 'SETUP') {
+              openSetupOverlay();
+            }
+          } else {
+            updateHud();
+          }
+        },
+        err => {
+          gpsStarted = false;
+          showOverlay('ERREUR GPS', 'Autorise la localisation précise dans Chrome et place-toi dehors.', 'RÉESSAYER', '', true, false);
+        },
+        { enableHighAccuracy: true, maximumAge: 500, timeout: 10000 }
+      );
+    }
+
+    document.getElementById('btn-start-app').onclick = async () => {
+      beep(660, 0.08);
+      try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+
+      document.getElementById('splash-screen').classList.add('hidden');
+      map.invalidateSize();
+      initGps();
+      openSetupOverlay();
+    };
+
+    document.getElementById('btn-zoom-in').onclick = () => {
+      adjustZoom(1);
+    };
+
+    document.getElementById('btn-zoom-out').onclick = () => {
+      adjustZoom(-1);
+    };
+
+    document.getElementById('btn-grenade').onclick = () => {
+      triggerGrenade();
+    };
+
+    document.getElementById('btn-emergency').onclick = () => {
+      triggerEmergency();
+    };
+
+    document.getElementById('btn-center').onclick = () => {
+      centerOnPlayer(true);
+    };
+
+    document.getElementById('btn-map').onclick = () => {
+      useTopoMap = !useTopoMap;
+      applyMapStyle();
+    };
+
+    document.getElementById('overlay-btn').onclick = async () => {
+      if (gameState === 'SETUP' && !playerPos) return;
+      if (isStartingSession) return;
+      beep(660, 0.08);
+      try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+
+      if (gameState === 'PAUSED') {
+        gameState = 'RUNNING';
+        document.getElementById('btn-pause').textContent = 'PAUSE';
+        document.getElementById('overlay').classList.add('hidden');
+        updateHud();
+      } else {
+        await startNewSession();
+      }
+    };
+
+    document.getElementById('btn-pause').onclick = () => {
+      if (gameState === 'RUNNING') {
+        gameState = 'PAUSED';
+        document.getElementById('btn-pause').textContent = 'REPRENDRE';
+        showOverlay('PAUSE', 'Les zombies sont figés.', 'REPRENDRE', '', false, false);
+      } else if (gameState === 'PAUSED') {
+        gameState = 'RUNNING';
+        document.getElementById('btn-pause').textContent = 'PAUSE';
+        document.getElementById('overlay').classList.add('hidden');
+        updateHud();
+      }
+    };
+
+    document.getElementById('btn-reset').onclick = () => {
+      if (!playerPos) return;
+      openSetupOverlay();
+    };
+
+    setZombieSpeed(zombieSpeedKmh);
+    setGameDiameter(selectedDiameterM);
+    applyMapRotation();
+    updateEmergencyButton();
+    updateGrenadeButton();
+    renderZombiePicker();
+    syncAudioControlsUI();
+  </script>
+</body>
+</html>
